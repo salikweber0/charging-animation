@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Charging Experience</title>
+
+<style>
+:root {
+  --blue: #00e5ff;
+  --bg: #020617;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  font-family: 'Poppins', system-ui;
+}
+
+body {
+  height: 100vh;
+  background: radial-gradient(circle at top, #020617, #000);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+  color: white;
+}
+
+/* Glow background */
+.glow {
+  position: absolute;
+  width: 400px;
+  height: 400px;
+  background: var(--blue);
+  filter: blur(140px);
+  opacity: 0.35;
+  animation: pulse 3s infinite ease-in-out;
+  transition: background 0.5s ease;
+}
+
+/* Particles */
+.particle {
+  margin-top: 1000px;
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  background: var(--blue);
+  border-radius: 50%;
+  filter: blur(1px);
+  box-shadow: 0 0 10px var(--blue);
+  pointer-events: none;
+  animation: particleFall 3s linear infinite;
+}
+
+@keyframes particleFall {
+  0% {
+    transform: translateY(0) scale(3);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-2000px) scale(0);
+    opacity: 0;
+  }
+}
+
+/* Battery Ring */
+.battery-wrap {
+  position: relative;
+  width: 260px;
+  height: 260px;
+}
+
+svg {
+  transform: rotate(-90deg);
+}
+
+circle {
+  fill: none;
+  stroke-width: 14;
+  stroke-linecap: round;
+}
+
+.bg {
+  stroke: rgba(255,255,255,0.1);
+}
+
+.progress {
+  stroke: var(--blue);
+  stroke-dasharray: 754;
+  stroke-dashoffset: 754;
+  filter: drop-shadow(0 0 15px var(--blue));
+  transition: stroke-dashoffset 0.5s ease, stroke 0.5s ease;
+}
+
+/* Center Text */
+.center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.percent {
+  font-size: 48px;
+  font-weight: 600;
+  transition: transform 0.3s ease;
+}
+
+.status {
+  opacity: 0.7;
+  letter-spacing: 2px;
+  font-size: 14px;
+}
+
+.speed {
+  font-size: 13px;
+  margin-top: 5px;
+  color: var(--blue);
+  opacity: 0.8;
+}
+
+/* Lightning */
+.lightning {
+  margin-top: 10px;
+  font-size: 26px;
+  animation: blink 1.2s infinite;
+  transition: color 0.5s ease;
+}
+
+/* Fullscreen Button */
+button {
+  position: absolute;
+  bottom: 30px;
+  padding: 12px 28px;
+  border-radius: 30px;
+  border: 1px solid rgba(255,255,255,0.2);
+  background: rgba(255,255,255,0.08);
+  backdrop-filter: blur(10px);
+  color: white;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+@keyframes pulse {
+  0%,100% { transform: scale(1); opacity: 0.3; }
+  50% { transform: scale(1.2); opacity: 0.5; }
+}
+
+@keyframes blink {
+  0%,100% { opacity: 1 }
+  50% { opacity: 0.2 }
+}
+</style>
+</head>
+
+<body>
+
+<div class="glow"></div>
+
+<div class="battery-wrap">
+  <svg width="260" height="260" style="border-radius: 100%;">
+    <circle class="bg" cx="130" cy="130" r="120"/>
+    <circle class="progress" cx="130" cy="130" r="120"/>
+  </svg>
+
+  <div class="center">
+    <div class="percent" id="percent">0%</div>
+    <div class="status" id="status">WAITING</div>
+    <div class="speed" id="speed"></div>
+    <div class="lightning">⚡</div>
+  </div>
+</div>
+
+<button onclick="goFull()">FULL SCREEN</button>
+
+<script>
+const circle = document.querySelector('.progress');
+const percentText = document.getElementById('percent');
+const statusText = document.getElementById('status');
+const speedText = document.getElementById('speed');
+const glow = document.querySelector('.glow');
+const circumference = 2 * Math.PI * 120;
+
+circle.style.strokeDasharray = circumference;
+
+// Sound contexts
+const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+
+function playConnectSound() {
+  const osc = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+  
+  osc.connect(gain);
+  gain.connect(audioContext.destination);
+  
+  osc.frequency.value = 800;
+  gain.gain.value = 0.3;
+  
+  osc.start();
+  
+  osc.frequency.exponentialRampToValueAtTime(1200, audioContext.currentTime + 0.1);
+  gain.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.3);
+  
+  osc.stop(audioContext.currentTime + 0.3);
+}
+
+function playDisconnectSound() {
+  const osc = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+  
+  osc.connect(gain);
+  gain.connect(audioContext.destination);
+  
+  osc.frequency.value = 600;
+  gain.gain.value = 0.3;
+  
+  osc.start();
+  
+  osc.frequency.exponentialRampToValueAtTime(300, audioContext.currentTime + 0.15);
+  gain.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.4);
+  
+  osc.stop(audioContext.currentTime + 0.4);
+}
+
+function playPulseSound() {
+  const osc = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+  
+  osc.connect(gain);
+  gain.connect(audioContext.destination);
+  
+  osc.frequency.value = 220;
+  gain.gain.value = 0.05;
+  
+  osc.start();
+  gain.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.1);
+  osc.stop(audioContext.currentTime + 0.1);
+}
+
+// Particle creation
+function createParticle() {
+  const particle = document.createElement('div');
+  particle.className = 'particle';
+  
+  const x = Math.random() * 260;
+  const delay = Math.random() * 1.5;
+  
+  particle.style.left = `calc(50% - 130px + ${x}px)`;
+  particle.style.top = `calc(50% - 280px)`;
+  particle.style.animationDelay = `${delay}s`;
+  
+  document.body.appendChild(particle);
+  
+  setTimeout(() => particle.remove(), 1500 + delay * 1000);
+}
+
+let particleInterval;
+
+function startParticles() {
+  if (particleInterval) return;
+  particleInterval = setInterval(createParticle, 100);
+}
+
+function stopParticles() {
+  if (particleInterval) {
+    clearInterval(particleInterval);
+    particleInterval = null;
+  }
+}
+
+// Color based on battery level
+function getBatteryColor(level) {
+  if (level < 0.2) return '#ff3333';
+  if (level < 0.5) return '#ffaa00';
+  if (level < 0.8) return '#00e5ff';
+  return '#00ff88';
+}
+
+let lastLevel = 0;
+let lastTime = Date.now();
+
+function update(level) {
+  const offset = circumference - (level * circumference);
+  circle.style.strokeDashoffset = offset;
+  percentText.textContent = Math.round(level * 100) + "%";
+  
+  // Color change
+  const color = getBatteryColor(level);
+  circle.style.stroke = color;
+  glow.style.background = color;
+  document.querySelector('.lightning').style.color = color;
+  speedText.style.color = color;
+  
+  // Calculate charging speed
+  const currentTime = Date.now();
+  const timeDiff = (currentTime - lastTime) / 1000 / 60; // minutes
+  const levelDiff = (level - lastLevel) * 100;
+  
+  if (timeDiff > 0 && levelDiff > 0) {
+    const speed = levelDiff / timeDiff;
+    speedText.textContent = `+${speed.toFixed(1)}%/min`;
+  }
+  
+  lastLevel = level;
+  lastTime = currentTime;
+  
+  // Haptic feedback (if available)
+  if (navigator.vibrate) {
+    navigator.vibrate(50);
+  }
+  
+  // Scale effect
+  percentText.style.transform = 'scale(1.1)';
+  setTimeout(() => {
+    percentText.style.transform = 'scale(1)';
+  }, 200);
+}
+
+let pulseInterval;
+let wasCharging = false;
+
+navigator.getBattery().then(battery => {
+  update(battery.level);
+  statusText.textContent = battery.charging ? "CHARGING" : "ON BATTERY";
+  wasCharging = battery.charging;
+  
+  if (battery.charging) {
+    startParticles();
+    pulseInterval = setInterval(playPulseSound, 2000);
+    playConnectSound();
+  }
+
+  battery.addEventListener('levelchange', () => {
+    update(battery.level);
+  });
+
+  battery.addEventListener('chargingchange', () => {
+    statusText.textContent = battery.charging ? "CHARGING" : "ON BATTERY";
+    
+    if (battery.charging && !wasCharging) {
+      // Just connected
+      playConnectSound();
+      startParticles();
+      pulseInterval = setInterval(playPulseSound, 2000);
+    } else if (!battery.charging && wasCharging) {
+      // Just disconnected
+      playDisconnectSound();
+      stopParticles();
+      if (pulseInterval) {
+        clearInterval(pulseInterval);
+        pulseInterval = null;
+      }
+      speedText.textContent = '';
+    }
+    
+    wasCharging = battery.charging;
+  });
+});
+
+function goFull() {
+  document.documentElement.requestFullscreen();
+}
+</script>
+
+</body>
+</html>
